@@ -459,17 +459,17 @@ document.querySelectorAll('.logoimg').forEach(i=>i.src=document.querySelector('l
 let user=sessionStorage.getItem('user');
 async function sha256Hex(t){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function login(){let u=uid.value.trim();err.textContent='Memeriksa…';let h='';try{h=await sha256Hex(pin.value)}catch(e){}
- /* ID di server case-sensitive (mis. 'Rizki' huruf R besar): coba persis
-    seperti diketik, lalu varian huruf besar/kecil pertamanya. Dulu ID
-    di-lowercase sehingga login server gagal, jatuh ke fallback lokal,
-    dan set_photo_url ditolak karena ID tidak sama persis. */
+ /* Login admin WAJIB lewat RPC server login_user (audit 20 Des 2026):
+    tidak ada fallback lokal di klien. ID di server case-sensitive
+    (mis. 'Rizki' huruf R besar): coba persis seperti diketik, lalu
+    varian huruf besar/kecil pertamanya. */
  const variants=[u];const alt=u.charAt(0)==u.charAt(0).toUpperCase()?u.charAt(0).toLowerCase()+u.slice(1):u.charAt(0).toUpperCase()+u.slice(1);
  if(alt&&alt!=u)variants.push(alt);
+ let serverError=false;
  for(const v of variants){try{const rows=await sbRpc('login_user',{p_id:v,p_pin_hash:h});
   if(rows&&rows.length&&rows[0].role=='admin'){auth={id:rows[0].id,name:rows[0].name,role:rows[0].role,pinHash:h,photo_url:rows[0].photo_url||null};user=auth.name;sessionStorage.setItem('rr-auth',JSON.stringify(auth));sessionStorage.setItem('user',user);err.textContent='';enter();return}
- }catch(e){break}}
- if(u.toLowerCase()=='rizki'&&h=='7749337afa5781eb4500f22221615ff19208b3ca6b3c043562b93ec069ae3784'){auth={id:'Rizki',name:'Rizki',role:'admin',pinHash:h};user='Rizki';sessionStorage.setItem('rr-auth',JSON.stringify(auth));sessionStorage.setItem('user',user);err.textContent='';enter()}
- else err.textContent='Login hanya untuk admin Rizki. Periksa ID User dan PIN.'}
+ }catch(e){serverError=true;break}}
+ err.textContent=serverError?'Login gagal: server tidak terjangkau. Periksa koneksi internet, lalu coba lagi.':'Login hanya untuk admin Rizki. Periksa ID User dan PIN.'}
 function applyAccess(){
  const adm=isAdmin();
  document.body.classList.toggle('admin-mode',adm);
@@ -488,15 +488,16 @@ function applyAccess(){
 function openLogin(){err.textContent='';pin.value='';document.body.classList.add('show-login');setTimeout(()=>uid.focus(),50)}
 function closeLogin(){document.body.classList.remove('show-login')}
 function authAction(){if(isAdmin())logout();else openLogin()}
+function defaultPjpMonth(){try{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).formatToParts(new Date());let y='',m='';p.forEach(x=>{if(x.type=='year')y=x.value;if(x.type=='month')m=x.value});if(y&&m)return y+'-'+m}catch(e){}const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')}
 function enter(){
  if(!isAdmin()){auth=null;sessionStorage.removeItem('rr-auth');sessionStorage.removeItem('user');enterPublic();return}
- user=auth.name;applyAccess();paintAvatar();month.value='2026-12';pjpDate.value='';
+ user=auth.name;applyAccess();paintAvatar();month.value=defaultPjpMonth();pjpDate.value='';
  selectedReps=new Set();repChecksBuilt=false;render();
  refreshCoverage().then(()=>render());
  loadServerPjp(month.value).then(ok=>{if(ok)render()});
 }
 function enterPublic(){
- auth=null;user='Publik';applyAccess();month.value='2026-12';pjpDate.value='';
+ auth=null;user='Publik';applyAccess();month.value=defaultPjpMonth();pjpDate.value='';
  selectedReps=new Set();repChecksBuilt=false;render();
  refreshCoverage().then(()=>render());
  loadServerPjp(month.value).then(ok=>{if(ok)render()});
@@ -562,7 +563,7 @@ document.getElementById('photoInput').addEventListener('change',function(){
  img.src=url;
 });
 function show(id){['ach','freedisplay','pjp'].forEach(x=>document.getElementById(x).classList.toggle('hidden',x!=id));document.querySelectorAll('#menu button').forEach(b=>b.classList.toggle('active',b.dataset.page==id));window.scrollTo(0,0);if(id=='pjp')setTimeout(()=>{if(pjpMap){pjpMap.invalidateSize();if(pjpMap._storeBounds)fitStoreBounds(pjpMap,pjpMap._storeBounds,pjpMap._storeMaxZoom)}else render()},50);if(id=='ach')setTimeout(()=>{renderAch();if(achMap){achMap.invalidateSize();if(achMap._storeBounds)fitStoreBounds(achMap,achMap._storeBounds,achMap._storeMaxZoom)}},50);if(id=='pjp')loadServerPjp(month.value).then(ok=>{if(ok)render()})}
-let selectedReps=new Set(),repChecksBuilt=false;
+let selectedReps=new Set(),repChecksBuilt=false,prevRosterNames=null;
 /* Roster mengikuti data PJP bulan terpilih (Rizki 19 Des 2026):
    Desember 9 orang, Annisa hanya roster September, dst. */
 let pjpWebLoading=false;
@@ -570,11 +571,17 @@ function rosterNames(){if(month.value>'2026-12')return Object.keys(PJP_DEC).sort
 function pjpDisplayName(n){return n=='RIRIN YULIYANTI'?'Ririn Yulianti':String(n).toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase())}
 function pjpKey(name){return 'pjp-'+name+'-'+month.value}
 function buildRepChecks(){
- const rk=month.value+':'+rosterNames().join('|');if(repChecksBuilt===rk)return;repChecksBuilt=rk;
- document.getElementById('repPanel').innerHTML='<div class="acts"><button type="button" onclick="setRepChecks(true)">Pilih semua</button><button type="button" onclick="setRepChecks(false)">Hapus semua</button></div>'+rosterNames().map(n=>'<label class="ach-opt"><input type="checkbox" value="'+esc(n)+'" '+(selectedReps.has(n)?'checked':'')+' onchange="toggleRepCheck(this.value,this.checked)"><span>'+esc(n)+'</span></label>').join('');
+ const roster=rosterNames();
+ /* Pilihan "semua nama" roster sebelumnya terbawa ke roster bulan
+    baru (mis. Des 9 nama -> Sep: Annisa ikut terpilih, jadi 9 orang
+    bukan 8). Pilihan sebagian tidak ditambah nama baru. */
+ if(prevRosterNames&&prevRosterNames.length&&prevRosterNames.every(n=>selectedReps.has(n)))roster.forEach(n=>selectedReps.add(n));
+ prevRosterNames=roster.slice();
+ const rk=month.value+':'+roster.join('|')+':'+[...selectedReps].sort().join('|');if(repChecksBuilt===rk)return;repChecksBuilt=rk;
+ document.getElementById('repPanel').innerHTML='<div class="acts"><button type="button" onclick="setRepChecks(true)">Pilih semua</button><button type="button" onclick="setRepChecks(false)">Hapus semua</button></div>'+roster.map(n=>'<label class="ach-opt"><input type="checkbox" value="'+esc(n)+'" '+(selectedReps.has(n)?'checked':'')+' onchange="toggleRepCheck(this.value,this.checked)"><span>'+esc(pjpDisplayName(n))+'</span></label>').join('');
  document.addEventListener('click',e=>{const d=document.getElementById('repDetails');if(d&&d.open&&!d.contains(e.target))d.removeAttribute('open')});
 }
-function updateRepSummary(){const names=rosterNames().filter(n=>selectedReps.has(n));document.getElementById('repSummary').textContent=!names.length?'Pilih nama':names.length==rosterNames().length?'Semua Nama':names.length==1?names[0]:names.length+' Representative dipilih'}
+function updateRepSummary(){const names=rosterNames().filter(n=>selectedReps.has(n));document.getElementById('repSummary').textContent=!names.length?'Pilih nama':names.length==rosterNames().length?'Semua Nama':names.length==1?pjpDisplayName(names[0]):names.length+' Representative dipilih'}
 function toggleRepCheck(name,on){on?selectedReps.add(name):selectedReps.delete(name);updateRepSummary();render()}
 function setRepChecks(all){selectedReps=new Set(all?rosterNames():[]);document.querySelectorAll('#repPanel input').forEach(x=>x.checked=all);updateRepSummary();render()}
 function pjpHasData(){if(month.value=='2026-12')return true;if(serverPjp[month.value]&&Object.keys(serverPjp[month.value]).length)return true;try{const c=JSON.parse(localStorage.getItem('rrPjpCache:v1:'+month.value)||'null');if(c&&c.data&&Object.keys(c.data).length){serverPjp[month.value]=c.data;return true}}catch(e){}return false}
@@ -774,7 +781,9 @@ function fdTable(rows,color){
  html+='<tr class="fd-total"><td colspan="2">TOTAL</td><td class="num">'+T+'</td><td class="num">'+A+'</td><td class="num '+(tp<80?'fd-red':'')+'">'+tp.toLocaleString('id-ID')+'%</td><td><div class="fd-bar"><i class="'+(tp<80?'fd-redbar':'')+'" style="width:'+Math.min(100,tp)+'%'+(tp>=80&&color?';background-color:'+color:'')+'"></i></div></td></tr></tbody>';
  return {html:html,target:T,aktual:A,pct:tp};
 }
-function setFdReps(all){document.querySelectorAll('#fdRepPanel input[type=checkbox]').forEach(x=>x.checked=all);renderFd()}
+let fdSelReps=null,prevFdRoster=null;
+function toggleFdRep(name,on){if(!fdSelReps)fdSelReps=new Set();on?fdSelReps.add(name):fdSelReps.delete(name);renderFd()}
+function setFdReps(all){if(!fdSelReps)fdSelReps=new Set();(prevFdRoster||[]).forEach(n=>all?fdSelReps.add(n):fdSelReps.delete(n));document.querySelectorAll('#fdRepPanel input[type=checkbox]').forEach(x=>x.checked=all);renderFd()}
 function renderFd(){
  let panel=document.getElementById('fdPanel'),months=Object.keys(FD_DATA).sort();
  function mlabel(m){return new Date(m+'-02').toLocaleDateString('id-ID',{month:'long',year:'numeric'})}
@@ -782,10 +791,17 @@ function renderFd(){
  let sel=[...panel.querySelectorAll('input:checked')].map(x=>x.value);
  document.getElementById('fdSummary').textContent=!sel.length?'Pilih Periode':sel.length==1?mlabel(sel[0]):sel.length+' bulan dipilih';
  let repPanel=document.getElementById('fdRepPanel'),repSet=new Set();
- Object.values(FD_DATA).forEach(d=>['P','K'].forEach(key=>(d[key]||[]).forEach(r=>repSet.add(r[0]))));
+ /* Roster Representative mengikuti bulan Free Display terpilih
+    (Sep: Annisa tanpa Jeni; Okt-Des: 9 aktif). Tanpa bulan
+    terpilih, daftar semua nama ditampilkan untuk pra-pilih. */
+ (sel.length?sel:months).forEach(m=>['P','K'].forEach(key=>((FD_DATA[m]||{})[key]||[]).forEach(r=>repSet.add(r[0]))));
  let reps=[...repSet].sort();
- if(!repPanel.children.length){repPanel.innerHTML='<div class="acts"><button type="button" onclick="setFdReps(true)">Pilih semua</button><button type="button" onclick="setFdReps(false)">Hapus semua</button></div>'+reps.map(n=>'<label class="ach-opt"><input type="checkbox" value="'+esc(n)+'" checked onchange="renderFd()"><span>'+esc(n)+'</span></label>').join('')}
- let selReps=new Set([...repPanel.querySelectorAll('input:checked')].map(x=>x.value));
+ if(fdSelReps===null)fdSelReps=new Set(reps);
+ else if(prevFdRoster&&prevFdRoster.length&&prevFdRoster.every(n=>fdSelReps.has(n)))reps.forEach(n=>fdSelReps.add(n));
+ prevFdRoster=reps.slice();
+ const fdRosterKey=reps.join('|');
+ if(repPanel.dataset.roster!==fdRosterKey){repPanel.dataset.roster=fdRosterKey;repPanel.innerHTML='<div class="acts"><button type="button" onclick="setFdReps(true)">Pilih semua</button><button type="button" onclick="setFdReps(false)">Hapus semua</button></div>'+reps.map(n=>'<label class="ach-opt"><input type="checkbox" value="'+esc(n)+'"'+(fdSelReps.has(n)?' checked':'')+' onchange="toggleFdRep(this.value,this.checked)"><span>'+esc(n)+'</span></label>').join('')}
+ let selReps=new Set(reps.filter(n=>fdSelReps.has(n)));
  document.getElementById('fdRepSummary').textContent=!selReps.size?'Tidak ada dipilih':selReps.size==reps.length?'Semua Nama':selReps.size==1?[...selReps][0]:selReps.size+' Representative dipilih';
  function agg(key){let map={},order=[];sel.forEach(m=>{(FD_DATA[m][key]||[]).forEach(r=>{if(!selReps.has(r[0]))return;let k=r[0]+'|'+r[1];if(!map[k]){map[k]=[r[0],r[1],0,0];order.push(map[k])}map[k][2]+=r[2];map[k][3]+=r[3]})});return order}
  let rowsP=agg('P'),rowsK=agg('K'),p=fdTable(rowsP,'#d92323'),k=fdTable(rowsK,'#0b2a6b');
@@ -812,24 +828,30 @@ function achPeriodBelumMulai(m,w){const p=m.split('-').map(Number),start=new Dat
 function achMonthLastData(m){let mx=0;ACHD.rows.forEach(r=>{if(String(r[0]).slice(0,6)==m.replace('-','')&&r[0]>mx)mx=r[0]});return mx}
 function achPartialLabel(m){const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');if(m!=cur)return '';const last=achMonthLastData(m);if(!last||last%100>=new Date(now.getFullYear(),now.getMonth()+1,0).getDate())return '';return 'data s.d. '+(last%100)+' '+achMonthShort(m)+' '+m.slice(0,4)}
 function achProdKey(name){return String(name).toLowerCase().replace(/m&m['’]s/g,'m&m').replace(/['’]/g,'').replace(/\s+/g,' ').trim()}
+let prevAchRoster=null;
+function achRosterRepIdx(){if(!achSel.months.size)return ACHD.reps.map((_,i)=>i);const present=new Set();ACHD.rows.forEach(r=>{if(achSel.months.has(achMonthIdx(r[0])))present.add(r[1])});return [...present].sort((a,b)=>a-b)}
+function achRepPanelHtml(roster){return '<div class="acts"><button type="button" onclick="setAchFilter(\'reps\',true)">Pilih semua</button><button type="button" onclick="setAchFilter(\'reps\',false)">Hapus semua</button></div>'+roster.map(i=>'<label class="ach-opt"><input type="checkbox"'+(achSel.reps.has(i)?' checked':'')+' onchange="toggleAchFilter(\'reps\','+i+',this.checked)"><span>'+esc(ACHD.reps[i])+'</span></label>').join('')}
+function refreshAchRepPanel(){const roster=achRosterRepIdx();if(prevAchRoster&&prevAchRoster.length&&prevAchRoster.every(i=>achSel.reps.has(i)))roster.forEach(i=>achSel.reps.add(i));prevAchRoster=roster.slice();document.getElementById('panel-reps').innerHTML=achRepPanelHtml(roster);updateAchSummary('reps')}
 function buildAchFilters(){
  Object.keys(achSel).forEach(key=>{
-  const vals=key=='months'?ACHD.months:key=='reps'?ACHD.reps:key=='groups'?ACHD.groups:ACHD.stores;
-  document.getElementById('panel-'+key).innerHTML='<div class="acts"><button type="button" onclick="setAchFilter(\''+key+'\',true)">Pilih semua</button><button type="button" onclick="setAchFilter(\''+key+'\',false)">Hapus semua</button></div>'+vals.map((v,i)=>'<label class="ach-opt"><input type="checkbox" checked onchange="toggleAchFilter(\''+key+'\','+i+',this.checked)"><span>'+esc(achLabels[key][2](i))+'</span></label>').join('');
+  if(key=='reps'){refreshAchRepPanel();return}
+  const vals=key=='months'?ACHD.months:key=='groups'?ACHD.groups:ACHD.stores;
+  document.getElementById('panel-'+key).innerHTML='<div class="acts"><button type="button" onclick="setAchFilter(\''+key+'\',true)">Pilih semua</button><button type="button" onclick="setAchFilter(\''+key+'\',false)">Hapus semua</button></div>'+vals.map((v,i)=>'<label class="ach-opt"><input type="checkbox"'+(achSel[key].has(i)?' checked':'')+' onchange="toggleAchFilter(\''+key+'\','+i+',this.checked)"><span>'+esc(achLabels[key][2](i))+'</span></label>').join('');
   updateAchSummary(key);
  });
  document.addEventListener('click',e=>{document.querySelectorAll('.ach-ms[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
 }
-function updateAchSummary(key){const n=achSel[key].size,total=key=='months'?ACHD.months.length:key=='reps'?ACHD.reps.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;let eff=n;if(key=='reps'&&achSel.months.size){const present=new Set(ACHD.rows.filter(r=>achSel.months.has(achMonthIdx(r[0]))).map(r=>r[1]));eff=[...achSel.reps].filter(i=>present.has(i)).length}const _sumEl=document.getElementById('sum-'+key);_sumEl.textContent=n==0?'Tidak ada dipilih':(key=='reps'&&eff<n)?eff+' nama pada bulan terpilih':n==total?achLabels[key][0]:n==1?achLabels[key][2]([...achSel[key]][0]):n+' '+(key=='reps'?repLabel():achLabels[key][1])+' dipilih';_sumEl.title=_sumEl.textContent}
-function toggleAchFilter(key,i,on){on?achSel[key].add(i):achSel[key].delete(i);updateAchSummary(key);renderAch()}
-function setAchFilter(key,all){const total=key=='months'?ACHD.months.length:key=='reps'?ACHD.reps.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;achSel[key]=new Set(all?Array.from({length:total},(_,i)=>i):[]);document.querySelectorAll('#panel-'+key+' input').forEach(x=>x.checked=all);updateAchSummary(key);renderAch()}
+function updateAchSummary(key){const _sumEl=document.getElementById('sum-'+key);if(key=='reps'){const roster=achRosterRepIdx(),sel=roster.filter(i=>achSel.reps.has(i));_sumEl.textContent=!sel.length?'Tidak ada dipilih':sel.length==roster.length?'Semua Nama':sel.length==1?ACHD.reps[sel[0]]:sel.length+' '+repLabel()+' dipilih';_sumEl.title=_sumEl.textContent;return}const n=achSel[key].size,total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;_sumEl.textContent=n==0?'Tidak ada dipilih':n==total?achLabels[key][0]:n==1?achLabels[key][2]([...achSel[key]][0]):n+' '+achLabels[key][1]+' dipilih';_sumEl.title=_sumEl.textContent}
+function toggleAchFilter(key,i,on){on?achSel[key].add(i):achSel[key].delete(i);updateAchSummary(key);if(key=='months')refreshAchRepPanel();renderAch()}
+function setAchFilter(key,all){if(key=='reps'){achSel.reps=new Set(all?achRosterRepIdx():[]);document.querySelectorAll('#panel-reps input').forEach(x=>x.checked=all);updateAchSummary('reps');renderAch();return}const total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;achSel[key]=new Set(all?Array.from({length:total},(_,i)=>i):[]);document.querySelectorAll('#panel-'+key+' input').forEach(x=>x.checked=all);updateAchSummary(key);if(key=='months')refreshAchRepPanel();renderAch()}
 function clearAchFilters(){
  /* Default awal halaman: semua bulan/nama/produk/toko terpilih + Periode Semua Tanggal.
     Direset sekaligus lalu satu render, supaya tidak ada tampilan antara
     (filter lama + minggu lama) yang sempat ter-render. */
  document.getElementById('achWeek').value='';
  Object.keys(achSel).forEach(key=>{
-  const total=key=='months'?ACHD.months.length:key=='reps'?ACHD.reps.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;
+  if(key=='reps'){achSel.reps=new Set(achRosterRepIdx());prevAchRoster=achRosterRepIdx();document.getElementById('panel-reps').innerHTML=achRepPanelHtml(prevAchRoster);updateAchSummary('reps');return}
+  const total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;
   achSel[key]=new Set(Array.from({length:total},(_,i)=>i));
   document.querySelectorAll('#panel-'+key+' input').forEach(x=>x.checked=true);
   updateAchSummary(key);
@@ -889,7 +911,8 @@ function renderAch(){
  const belumMonths=selMonthStrs.filter(m=>achPeriodBelumMulai(m,weekVal)),semuaBelumMulai=selMonthStrs.length>0&&belumMonths.length==selMonthStrs.length;
  const belumNote=belumMonths.map(m=>achMonthName(m)+(weekVal?' Minggu '+weekVal:'')+' belum mulai'+(weekVal?' (mulai '+((+weekVal-1)*7+1)+' '+achMonthShort(m)+' '+m.slice(0,4)+')':'')).join('; ');
  const partialNote=selMonthStrs.filter(m=>!belumMonths.includes(m)).map(m=>{const p=achPartialLabel(m);return p?achMonthName(m)+' bulan berjalan, '+p+' (belum sebulan penuh)':''}).filter(Boolean).join('; ');
- const spgs=new Set(rows.map(r=>r[1])),stores=new Set(rows.map(r=>r[3])),days={};rows.forEach(r=>days[r[0]]=(days[r[0]]||0)+r[5]);
+ const stores=new Set(rows.map(r=>r[3])),days={};rows.forEach(r=>days[r[0]]=(days[r[0]]||0)+r[5]);
+ const selRepCount=achRosterRepIdx().filter(i=>achSel.reps.has(i)).length;
  const activeDays=Object.keys(days).length,best=Object.entries(days).sort((a,b)=>b[1]-a[1])[0]||['',0];
  const pringles=rows.filter(r=>ACHD.groups[r[2]]=='Pringles').reduce((s,r)=>s+r[5],0);
  const achP=c.tot.tp?c.tot.ap/c.tot.tp*100:0,achK=c.tot.tk?c.tot.ak/c.tot.tk*100:0;
@@ -899,7 +922,7 @@ function renderAch(){
  const kpiMTot=kpiMRows.map(rr=>rr.reduce((s,r)=>s+r[5],0));
  const kpiMPring=kpiMRows.map(rr=>rr.filter(r=>ACHD.groups[r[2]]=='Pringles').reduce((s,r)=>s+r[5],0));
  const series={
-  spg:kpiMRows.map(rr=>new Set(rr.map(r=>r[1])).size),
+  spg:monthIdx.map(mi=>{const present=new Set();ACHD.rows.forEach(r=>{if(achMonthIdx(r[0])==mi)present.add(r[1])});return [...present].filter(i=>achSel.reps.has(i)).length}),
   store:kpiMRows.map(rr=>new Set(rr.map(r=>r[3])).size),
   sales:kpiMTot,
   avg:kpiMRows.map((rr,i)=>{const d=new Set(rr.map(r=>r[0])).size;return d?kpiMTot[i]/d:0}),
@@ -913,7 +936,7 @@ function renderAch(){
  function monthMetric(mi){const w=document.getElementById('achWeek').value,div=w?4:1,useP=achSel.groups.has(ACHD.groups.indexOf('Pringles')),useK=achSel.groups.has(ACHD.groups.indexOf('Kellogg'));
   const rr=ACHD.rows.filter(r=>achMonthIdx(r[0])==mi&&achSel.reps.has(r[1])&&achSel.groups.has(r[2])&&achSel.stores.has(r[3])&&(!w||achWeekOf(r[0])==+w));
   const tot=rr.reduce((s,r)=>s+r[5],0),dd={};rr.forEach(r=>dd[r[0]]=(dd[r[0]]||0)+r[5]);const ad=Object.keys(dd).length;
-  let tp=0,tk=0;Object.entries(ACHD.targets[ACHD.months[mi]]||{}).forEach(([name,t])=>{if(achSel.reps.has(ACHD.reps.indexOf(name))){if(useP)tp+=t[0]/div;if(useK)tk+=t[1]/div}});
+  let tp=0,tk=0;(ACHD.storeTargets[ACHD.months[mi]]||[]).forEach(([ri,si,tpp,tkk])=>{if(!achSel.reps.has(ri)||!achSel.stores.has(si))return;if(useP)tp+=tpp/div;if(useK)tk+=tkk/div});
   const ap=rr.filter(r=>ACHD.groups[r[2]]=='Pringles').reduce((s,r)=>s+r[5],0),ak=rr.filter(r=>ACHD.groups[r[2]]=='Kellogg').reduce((s,r)=>s+r[5],0);
   return{sales:tot,avg:ad?tot/ad:0,best:Math.max(0,...Object.values(dd)),achP:tp?ap/tp*100:0,achK:tk?ak/tk*100:0,share:tot?ap/tot*100:0}}
  const cmp=cmpIdx?cmpIdx.map(monthMetric):null;
@@ -944,9 +967,9 @@ function renderAch(){
  function kpiProg(p,use){if(!use)return '';return '<div class="kpi-prog"><i class="'+(p<80?'low':'')+'" style="width:'+Math.min(100,Math.max(0,p))+'%"></i></div><div class="kpi-prog-label"><span>0%</span><span>Target 100%</span></div>'}
  const _selM=[...achSel.months].sort((a,b)=>a-b);
   const _monthScope=!_selM.length?'tidak ada bulan dipilih':_selM.length==1?achMonthName(ACHD.months[_selM[0]]):(_selM[_selM.length-1]-_selM[0]==_selM.length-1?achMonthShort(ACHD.months[_selM[0]])+'–'+achMonthShort(ACHD.months[_selM[_selM.length-1]])+' '+ACHD.months[_selM[_selM.length-1]].slice(0,4):_selM.map(mi=>achMonthShort(ACHD.months[mi])).join(', ')+' '+ACHD.months[_selM[_selM.length-1]].slice(0,4));
-  const achScope=Object.keys(c.perSpg).length+' Representative dipilih • '+_monthScope+(achSel.stores.size<ACHD.stores.length?' • '+achSel.stores.size+' toko dipilih':' • Semua toko')+(weekVal?' • Minggu '+weekVal:'')+(belumNote?' • '+belumNote:'')+(partialNote?' • data s.d. '+partialNote.replace(/^.*?data s\.d\. /,'').replace(/ \(belum sebulan penuh\)$/,''):'');
+  const achScope=selRepCount+' Representative dipilih • '+_monthScope+(achSel.stores.size<ACHD.stores.length?' • '+achSel.stores.size+' toko dipilih':' • Semua toko')+(weekVal?' • Minggu '+weekVal:'')+(belumNote?' • '+belumNote:'')+(partialNote?' • data s.d. '+partialNote.replace(/^.*?data s\.d\. /,'').replace(/ \(belum sebulan penuh\)$/,''):'');
  const kpis=[
-  ['Total '+repLabelHtml()+' ',spgs.size,'pada filter aktif','',sparkFor('spg'),false,'spg','',pairFor('spg')],
+  ['Total '+repLabelHtml()+' ',selRepCount,'pada filter aktif','',sparkFor('spg'),false,'spg','',pairFor('spg')],
   ['Store Coverage',stores.size,'store pada filter aktif','',sparkFor('store'),false,'store','',pairFor('store')],
   ['Total Sales (Pcs)',achFmt(total),achSel.months.size+' bulan','',sparkFor('sales'),false,'sales','',pairFor('sales')],
   ['Average per Active Day',achFmt(activeDays?total/activeDays:0),'dari '+activeDays+' hari ada transaksi','',sparkFor('avg'),false,'avg','',pairFor('avg')],
@@ -980,7 +1003,7 @@ function renderAch(){
  document.getElementById('achMonthly').innerHTML=monthly.some(x=>x[1]>0)?achBarChart(monthly,'#0b2a6b'):'<p class="note">Tidak ada data untuk filter ini.</p>';
  const mTot=monthly.reduce((s,x)=>s+x[1],0),mHi=[...monthly].sort((a,b)=>b[1]-a[1])[0],mLo=[...monthly].sort((a,b)=>a[1]-b[1])[0],mLast=monthly[monthly.length-1];
  const monthlyScope='Cakupan: '+(selGroups.length==ACHD.groups.length?'semua brand':selGroups.length?selGroups.join(' + ')+' saja':'tidak ada brand dipilih')+' pada filter aktif — berbeda dari blok Achievement vs Target yang hanya Pringles + Kellogg\'s.';
- document.getElementById('achMonthlyNote').innerHTML=(!monthly.length||!mTot)?('Tidak ada data Monthly Sales untuk filter ini.'+(belumNote?' '+esc(belumNote)+'.':'')+' '+esc(monthlyScope)):('Total <b>'+achFmt(mTot)+' pcs</b> dari '+monthly.length+' bulan pada filter aktif ('+spgs.size+' '+repLabel()+', '+stores.size+' store), rata-rata <b>'+achFmt(mTot/monthly.length)+' pcs/bulan</b>. Tertinggi <b>'+esc(mHi[0])+' '+achFmt(mHi[1])+' pcs</b>, terendah <b>'+esc(mLo[0])+' '+achFmt(mLo[1])+' pcs</b>.'+(mLast[2]!=null?' Bulan terakhir <b>'+esc(mLast[0])+'</b> '+(mLast[2]>=0?'naik':'turun')+' <b>'+achPct(Math.abs(mLast[2]))+'</b> dibanding bulan sebelumnya (MoM).':'')+(partialNote?' <b>'+esc(partialNote)+'</b>, jadi MoM bulan berjalan belum sebanding penuh dengan bulan sebelumnya.':'')+(belumNote?' <b>'+esc(belumNote)+'.</b>':'')+' '+esc(monthlyScope));
+ document.getElementById('achMonthlyNote').innerHTML=(!monthly.length||!mTot)?('Tidak ada data Monthly Sales untuk filter ini.'+(belumNote?' '+esc(belumNote)+'.':'')+' '+esc(monthlyScope)):('Total <b>'+achFmt(mTot)+' pcs</b> dari '+monthly.length+' bulan pada filter aktif ('+selRepCount+' '+repLabel()+', '+stores.size+' store), rata-rata <b>'+achFmt(mTot/monthly.length)+' pcs/bulan</b>. Tertinggi <b>'+esc(mHi[0])+' '+achFmt(mHi[1])+' pcs</b>, terendah <b>'+esc(mLo[0])+' '+achFmt(mLo[1])+' pcs</b>.'+(mLast[2]!=null?' Bulan terakhir <b>'+esc(mLast[0])+'</b> '+(mLast[2]>=0?'naik':'turun')+' <b>'+achPct(Math.abs(mLast[2]))+'</b> dibanding bulan sebelumnya (MoM).':'')+(partialNote?' <b>'+esc(partialNote)+'</b>, jadi MoM bulan berjalan belum sebanding penuh dengan bulan sebelumnya.':'')+(belumNote?' <b>'+esc(belumNote)+'.</b>':'')+' '+esc(monthlyScope));
  let trend;const trendToday=new Date();trendToday.setHours(0,0,0,0);
  if(achSel.months.size==1){const m=selMonthStrs[0],p=m.split('-').map(Number),dim=new Date(p[0],p[1],0).getDate(),pl=achPartialLabel(m);document.getElementById('achTrendTitle').textContent='Sales Trend — pcs per hari'+(pl?' — '+pl:'');trend=[];const lastDataDay=Math.max(0,...rows.map(r=>Number(String(r[0]).slice(6))));for(let d=1;d<=dim;d++){const date=new Date(p[0],p[1]-1,d);if(date>trendToday||d>lastDataDay)break;if(weekVal&&achWeekOf(p[0]*10000+p[1]*100+d)!=+weekVal)continue;trend.push([d,days[p[0]*10000+p[1]*100+d]||0])}}
  else{document.getElementById('achTrendTitle').textContent='Sales Trend — pcs per minggu'+(partialNote?' — '+partialNote:'');const start=new Date(2026,8,1),buckets=new Map();selMonthStrs.forEach(m=>{const p=m.split('-').map(Number),dim=new Date(p[0],p[1],0).getDate();for(let d=1;d<=dim;d++){const date=new Date(p[0],p[1]-1,d);if(date>trendToday)break;if(weekVal&&achWeekOf(p[0]*10000+p[1]*100+d)!=+weekVal)continue;const idx=Math.floor((date-start)/604800000);if(!buckets.has(idx))buckets.set(idx,0)}});rows.forEach(r=>{const ds=String(r[0]),date=new Date(+ds.slice(0,4),+ds.slice(4,6)-1,+ds.slice(6)),idx=Math.floor((date-start)/604800000);if(buckets.has(idx))buckets.set(idx,buckets.get(idx)+r[5])});trend=[...buckets.entries()].sort((a,b)=>a[0]-b[0]).map(([idx,n])=>[new Date(start.getTime()+idx*604800000).toLocaleDateString('id-ID',{day:'numeric',month:'short'}),n])}
