@@ -1,6 +1,6 @@
 /* Service worker Report Rizki: jaringan jelek halaman tampil dari
    cache, jaringan bagus network-first supaya versi baru masuk. */
-var CACHE='rr-shell-v8-20261221-excel-aq-db';
+var CACHE='rr-shell-v9-20261221-excel-label-normal';
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){
     return Promise.all(['./','./index.html'].map(function(u){
