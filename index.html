@@ -757,7 +757,12 @@ async function refreshCoverage(){
  try{
   const rows=isAdmin()?await sbRpc('pjp_coverage_list',{p_id:auth.id,p_pin_hash:auth.pinHash}):await sbRpc('pjp_public_coverage',{});
   if(!rows||!rows.length)return;
-  const cov={};rows.forEach(r=>{if(!cov[r.representative_name])cov[r.representative_name]=[];cov[r.representative_name].push(r.store_name)});
+  /* Coverage Januari 2027 tepat 3 store per representative aktif
+     (Rizki 21 Des 2026). Store lama Sep-Okt 2026 di bawah tidak
+     dipakai lagi mulai Januari, jadi jangan biarkan refresh server
+     lama menghidupkannya kembali di Report Rizki. */
+  const covExcludeJan2027={'DIAN AGUSTIN':'LOTTE MART BINTARO','RISA AMELIA':'SUPER INDO PURI DEPOK MAS','YULIANA RAHMAN':'THE FOODHALL SENAYAN CITY'};
+  const cov={};rows.forEach(r=>{if(covExcludeJan2027[r.representative_name]===r.store_name)return;if(!cov[r.representative_name])cov[r.representative_name]=[];cov[r.representative_name].push(r.store_name)});
   {Object.keys(coverage).forEach(k=>delete coverage[k]);Object.assign(coverage,cov);repChecksBuilt=false;
    selectedReps=new Set([...selectedReps].filter(n=>coverage[n]));}
  }catch(e){}
