@@ -1,6 +1,6 @@
 /* Service worker Report Rizki: jaringan jelek halaman tampil dari
    cache, jaringan bagus network-first supaya versi baru masuk. */
-var CACHE='rr-shell-v3-20261221-excel-xlsx';
+var CACHE='rr-shell-v4-20261221-excel-master';
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){
     return c.addAll(['./','./index.html']).catch(function(){});
