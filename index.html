@@ -1069,7 +1069,7 @@ function renderAch(){
  const partialNote=selMonthStrs.filter(m=>!belumMonths.includes(m)).map(m=>{const p=achPartialLabel(m);return p?achMonthName(m)+' bulan berjalan, '+p+' (belum sebulan penuh)':''}).filter(Boolean).join('; ');
  const stores=new Set(rows.map(r=>r[3])),days={};rows.forEach(r=>days[r[0]]=(days[r[0]]||0)+r[5]);
  const selRepCount=achRosterRepIdx().filter(i=>achSel.reps.has(i)).length;
- const activeDays=Object.keys(days).length,best=Object.entries(days).sort((a,b)=>b[1]-a[1])[0]||['',0];
+ const _dks=Object.keys(days).map(Number).sort((a,b)=>a-b),_d2n=v=>Date.UTC(Math.floor(v/10000),Math.floor(v/100)%100-1,v%100),avgDays=_dks.length?Math.round((_d2n(_dks[_dks.length-1])-_d2n(_dks[0]))/864e5)+1:0,avgRange=_dks.length?new Date(_d2n(_dks[0])).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})+' – '+new Date(_d2n(_dks[_dks.length-1])).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'';const best=Object.entries(days).sort((a,b)=>b[1]-a[1])[0]||['',0];
  const pringles=rows.filter(r=>ACHD.groups[r[2]]=='Pringles').reduce((s,r)=>s+r[5],0);
  const achP=c.tot.tp?c.tot.ap/c.tot.tp*100:0,achK=c.tot.tk?c.tot.ak/c.tot.tk*100:0;
  const bestLabel=best[0]?new Date(String(best[0]).slice(0,4)+'-'+String(best[0]).slice(4,6)+'-'+String(best[0]).slice(6)).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'-';
@@ -1128,7 +1128,7 @@ function renderAch(){
   ['Total '+repLabelHtml()+' ',selRepCount,'pada filter aktif','',sparkFor('spg'),false,'spg','',pairFor('spg')],
   ['Store Coverage',stores.size,'store pada filter aktif','',sparkFor('store'),false,'store','',pairFor('store')],
   ['Total Sales (Pcs)',achFmt(total),achSel.months.size+' bulan','',sparkFor('sales'),false,'sales','',pairFor('sales')],
-  ['Average per Active Day',achFmt(activeDays?total/activeDays:0),'dari '+activeDays+' hari ada transaksi','',sparkFor('avg'),false,'avg','',pairFor('avg')],
+  ['Average per Day',achFmt(avgDays?total/avgDays:0),avgRange+' ('+avgDays+' hari)','','',false,'avg','',null],
   ['Best Sales Day',achFmt(best[1])+' pcs','tanggal '+bestLabel,'',sparkFor('best'),false,'best','',pairFor('best')],
   ['Achievement Pringles',semuaBelumMulai?'<span style="font-size:20px">Belum mulai</span>':(c.useP&&c.tot.tp)?achPct(achP):'-','Aktual: '+achFmt(c.tot.ap)+' pcs<br>Target: '+achFmt(c.tot.tp)+' pcs<br><span class="ach-scope">'+esc(achScope)+'</span>',(!semuaBelumMulai&&c.useP&&c.tot.tp&&achP<80)?'ach-red':'',sparkFor('achP'),true,'achP',kpiProg(achP,!semuaBelumMulai&&c.useP&&c.tot.tp>0),pairFor('achP')],
   ["Achievement Kellogg's",semuaBelumMulai?'<span style="font-size:20px">Belum mulai</span>':(c.useK&&c.tot.tk)?achPct(achK):'-','Aktual: '+achFmt(c.tot.ak)+' pcs<br>Target: '+achFmt(c.tot.tk)+' pcs<br><span class="ach-scope">'+esc(achScope)+'</span>',(!semuaBelumMulai&&c.useK&&c.tot.tk&&achK<80)?'ach-red':'',sparkFor('achK'),true,'achK',kpiProg(achK,!semuaBelumMulai&&c.useK&&c.tot.tk>0),pairFor('achK')],
