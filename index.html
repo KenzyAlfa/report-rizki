@@ -1125,14 +1125,14 @@ function renderAch(){
   const _monthScope=!_selM.length?'tidak ada bulan dipilih':_selM.length==1?achMonthName(ACHD.months[_selM[0]]):(_selM[_selM.length-1]-_selM[0]==_selM.length-1?achMonthShort(ACHD.months[_selM[0]])+'–'+achMonthShort(ACHD.months[_selM[_selM.length-1]])+' '+ACHD.months[_selM[_selM.length-1]].slice(0,4):_selM.map(mi=>achMonthShort(ACHD.months[mi])).join(', ')+' '+ACHD.months[_selM[_selM.length-1]].slice(0,4));
   const achScope=selRepCount+' Representative dipilih • '+_monthScope+(achSel.stores.size<ACHD.stores.length?' • '+achSel.stores.size+' toko dipilih':' • Semua toko')+(weekVal?' • Minggu '+weekVal:'')+(belumNote?' • '+belumNote:'')+(partialNote?' • data s.d. '+partialNote.replace(/^.*?data s\.d\. /,'').replace(/ \(belum sebulan penuh\)$/,''):'');
  const kpis=[
-  ['Total '+repLabelHtml()+' ',selRepCount,'pada filter aktif','',sparkFor('spg'),false,'spg','',pairFor('spg')],
-  ['Store Coverage',stores.size,'store pada filter aktif','',sparkFor('store'),false,'store','',pairFor('store')],
-  ['Total Sales (Pcs)',achFmt(total),achSel.months.size+' bulan','',sparkFor('sales'),false,'sales','',pairFor('sales')],
+  ['Total '+repLabelHtml()+' ',selRepCount,'pada filter aktif','','',false,'spg','',null],
+  ['Store Coverage',stores.size,'store pada filter aktif','','',false,'store','',null],
+  ['Total Sales (Pcs)',achFmt(total),achSel.months.size+' bulan','','',false,'sales','',null],
   ['Average per Day',achFmt(avgDays?total/avgDays:0),avgRange+' ('+avgDays+' hari)','','',false,'avg','',null],
-  ['Best Sales Day',achFmt(best[1])+' pcs','tanggal '+bestLabel,'',sparkFor('best'),false,'best','',pairFor('best')],
-  ['Achievement Pringles',semuaBelumMulai?'<span style="font-size:20px">Belum mulai</span>':(c.useP&&c.tot.tp)?achPct(achP):'-','Aktual: '+achFmt(c.tot.ap)+' pcs<br>Target: '+achFmt(c.tot.tp)+' pcs<br><span class="ach-scope">'+esc(achScope)+'</span>',(!semuaBelumMulai&&c.useP&&c.tot.tp&&achP<80)?'ach-red':'',sparkFor('achP'),true,'achP',kpiProg(achP,!semuaBelumMulai&&c.useP&&c.tot.tp>0),pairFor('achP')],
-  ["Achievement Kellogg's",semuaBelumMulai?'<span style="font-size:20px">Belum mulai</span>':(c.useK&&c.tot.tk)?achPct(achK):'-','Aktual: '+achFmt(c.tot.ak)+' pcs<br>Target: '+achFmt(c.tot.tk)+' pcs<br><span class="ach-scope">'+esc(achScope)+'</span>',(!semuaBelumMulai&&c.useK&&c.tot.tk&&achK<80)?'ach-red':'',sparkFor('achK'),true,'achK',kpiProg(achK,!semuaBelumMulai&&c.useK&&c.tot.tk>0),pairFor('achK')],
-  ['Pangsa Pringles',total?achPct(pringles/total*100):'-','dari total pcs','',sparkFor('share'),true,'share','',pairFor('share')]];
+  ['Best Sales Day',achFmt(best[1])+' pcs','tanggal '+bestLabel,'','',false,'best','',null],
+  ['Achievement Pringles',semuaBelumMulai?'<span style="font-size:20px">Belum mulai</span>':(c.useP&&c.tot.tp)?achPct(achP):'-','Aktual: '+achFmt(c.tot.ap)+' pcs<br>Target: '+achFmt(c.tot.tp)+' pcs<br><span class="ach-scope">'+esc(achScope)+'</span>',(!semuaBelumMulai&&c.useP&&c.tot.tp&&achP<80)?'ach-red':'','',true,'achP',kpiProg(achP,!semuaBelumMulai&&c.useP&&c.tot.tp>0),null],
+  ["Achievement Kellogg's",semuaBelumMulai?'<span style="font-size:20px">Belum mulai</span>':(c.useK&&c.tot.tk)?achPct(achK):'-','Aktual: '+achFmt(c.tot.ak)+' pcs<br>Target: '+achFmt(c.tot.tk)+' pcs<br><span class="ach-scope">'+esc(achScope)+'</span>',(!semuaBelumMulai&&c.useK&&c.tot.tk&&achK<80)?'ach-red':'','',true,'achK',kpiProg(achK,!semuaBelumMulai&&c.useK&&c.tot.tk>0),null],
+  ['Pangsa Pringles',total?achPct(pringles/total*100):'-','dari total pcs','','',true,'share','',null]];
  document.getElementById('achKpis').innerHTML=kpis.map(x=>'<div class="stat"><div class="row"><span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+kpiIco[x[6]]+'</svg></span><span>'+x[0]+'</span></div><div class="big '+(x[3]||'')+'">'+x[1]+'</div>'+(x[2]?'<p class="note">'+x[2]+'</p>':'')+x[7]+kpiSpark(x[4],x[5],x[8],momLabel)+'</div>').join('');
  const byGroup=achAgg(rows,2,ACHD.groups);
  const tipOf=(g,n)=>brandLabel(g)+'|'+achPct(total?n/total*100:0)+'|'+achFmt(n)+' pcs';const tipTitle=(g,n)=>g+' — '+achFmt(n)+' pcs ('+achPct(total?n/total*100:0)+')';
