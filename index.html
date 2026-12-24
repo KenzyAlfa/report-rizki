@@ -802,7 +802,7 @@ function pjpMasterRows(){
    const meta=store?(PJP_STORE_MASTER[store.toUpperCase()]||null):null;
    if(store&&!meta)unknown.add(store);
    const serial=Date.UTC(y,m-1,d)/86400000+25569;
-   rows.push({day:d,row:['',name,meta?meta[0]:'',meta?meta[1]:'',meta?meta[2]:'',meta?meta[3]:'',meta?meta[4]:'',hari[date.getDay()],serial,shiftCode,jam||'-',meta?meta[5]:'',store,meta?meta[6]:'',meta?meta[7]:'',meta?meta[8]:'',meta?meta[9]:'']});
+   rows.push({day:d,row:['RIZKI RAMDHANY',name,meta?meta[0]:'',meta?meta[1]:'',meta?meta[2]:'',meta?meta[3]:'',meta?meta[4]:'',hari[date.getDay()],serial,shiftCode,jam||'-',meta?meta[5]:'',store,meta?meta[6]:'',meta?meta[7]:'',meta?meta[8]:'',meta?meta[9]:'']});
   }
  });
  rows.sort((a,b)=>a.day-b.day||a.row[1].localeCompare(b.row[1]));
