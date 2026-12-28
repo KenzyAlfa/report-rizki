@@ -502,7 +502,7 @@ function applyAccess(){
  const gb=document.getElementById('gpsMenuBtn');if(gb)gb.style.display=adm?'':'none';
  if(!adm){const gs=document.getElementById('gps');if(gs)gs.classList.add('hidden');if(typeof clearGpsData=='function')clearGpsData()}
  const t=document.getElementById('achBySpgTitle');if(t)t.textContent='Sales by '+repLabel()+' (Pcs)';
- try{updateAchSummary('reps');renderAch();renderFd()}catch(e){}
+ try{updateAchSummary('reps');if(typeof refreshAchStorePanel=='function')refreshAchStorePanel();renderAch();renderFd()}catch(e){}
 }
 function openLogin(){err.textContent='';pin.value='';document.body.classList.add('show-login');setTimeout(()=>uid.focus(),50)}
 function closeLogin(){document.body.classList.remove('show-login')}
@@ -988,19 +988,45 @@ function achProdKey(name){return String(name).toLowerCase().replace(/m&m['’]s/
 let prevAchRoster=null;
 function achRosterRepIdx(){if(!achSel.months.size)return [];const present=new Set();ACHD.rows.forEach(r=>{if(achSel.months.has(achMonthIdx(r[0])))present.add(r[1])});return [...present].sort((a,b)=>a-b)}
 function achRepPanelHtml(roster){return '<div class="acts"><button type="button" onclick="setAchFilter(\'reps\',true)">Pilih semua</button><button type="button" onclick="setAchFilter(\'reps\',false)">Hapus semua</button></div>'+roster.map(i=>'<label class="ach-opt"><input type="checkbox"'+(achSel.reps.has(i)?' checked':'')+' onchange="toggleAchFilter(\'reps\','+i+',this.checked)"><span>'+esc(ACHD.reps[i])+'</span></label>').join('')}
-function refreshAchRepPanel(){const roster=achRosterRepIdx();if(prevAchRoster&&prevAchRoster.length&&prevAchRoster.every(i=>achSel.reps.has(i)))roster.forEach(i=>achSel.reps.add(i));prevAchRoster=roster.slice();document.getElementById('panel-reps').innerHTML=achRepPanelHtml(roster);updateAchSummary('reps')}
+function refreshAchRepPanel(){const roster=achRosterRepIdx();if(prevAchRoster&&prevAchRoster.length&&prevAchRoster.every(i=>achSel.reps.has(i)))roster.forEach(i=>achSel.reps.add(i));prevAchRoster=roster.slice();document.getElementById('panel-reps').innerHTML=achRepPanelHtml(roster);updateAchSummary('reps');refreshAchStorePanel()}
+/* Perintah Rizki 28 Des 2026: khusus super admin, opsi Store mengikuti
+   coveran Representative Name terpilih pada bulan terpilih. Sumber coveran:
+   ACHD.storeTargets (target per rep/store/bulan) + baris penjualan ACHD.rows,
+   nama store dicocokkan case-insensitive ke ACHD.stores. Publik tidak berubah. */
+function achAllowedStoreIdx(){
+ const all=ACHD.stores.map((_,i)=>i);
+ if(!isAdmin())return all;
+ const roster=achRosterRepIdx(),sel=roster.filter(i=>achSel.reps.has(i));
+ if(sel.length==roster.length)return all;
+ if(!sel.length)return [];
+ const selSet=new Set(sel),allowed=new Set();
+ const byNorm={};ACHD.stores.forEach((n,i)=>{byNorm[String(n).trim().toLowerCase().replace(/\s+/g,' ')]=i});
+ [...achSel.months].forEach(mi=>{(ACHD.storeTargets[ACHD.months[mi]]||[]).forEach(([ri,si])=>{if(selSet.has(ri))allowed.add(si)})});
+ ACHD.rows.forEach(r=>{if(achSel.months.has(achMonthIdx(r[0]))&&selSet.has(r[1]))allowed.add(r[3])});
+ return [...allowed].sort((a,b)=>a-b);
+}
+function refreshAchStorePanel(){
+ if(typeof achSel=='undefined')return;
+ const allowed=achAllowedStoreIdx(),allowedSet=new Set(allowed);
+ if(!isAdmin())achSel.stores=new Set(allowed);
+ else achSel.stores=new Set([...achSel.stores].filter(i=>allowedSet.has(i)));
+ const panel=document.getElementById('panel-stores');if(!panel)return;
+ panel.innerHTML='<div class="acts"><button type="button" onclick="setAchFilter(\'stores\',true)">Pilih semua</button><button type="button" onclick="setAchFilter(\'stores\',false)">Hapus semua</button></div>'+allowed.map(i=>'<label class="ach-opt"><input type="checkbox"'+(achSel.stores.has(i)?' checked':'')+' onchange="toggleAchFilter(\'stores\','+i+',this.checked)"><span>'+esc(ACHD.stores[i])+'</span></label>').join('');
+ updateAchSummary('stores');
+}
 function buildAchFilters(){
  Object.keys(achSel).forEach(key=>{
   if(key=='reps'){refreshAchRepPanel();return}
-  const vals=key=='months'?ACHD.months:key=='groups'?ACHD.groups:ACHD.stores;
+  if(key=='stores'){refreshAchStorePanel();return}
+  const vals=key=='months'?ACHD.months:ACHD.groups;
   document.getElementById('panel-'+key).innerHTML='<div class="acts"><button type="button" onclick="setAchFilter(\''+key+'\',true)">Pilih semua</button><button type="button" onclick="setAchFilter(\''+key+'\',false)">Hapus semua</button></div>'+vals.map((v,i)=>'<label class="ach-opt"><input type="checkbox"'+(achSel[key].has(i)?' checked':'')+' onchange="toggleAchFilter(\''+key+'\','+i+',this.checked)"><span>'+esc(achLabels[key][2](i))+'</span></label>').join('');
   updateAchSummary(key);
  });
  document.addEventListener('click',e=>{document.querySelectorAll('.ach-ms[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
 }
-function updateAchSummary(key){const _sumEl=document.getElementById('sum-'+key);if(key=='reps'){const roster=achRosterRepIdx(),sel=roster.filter(i=>achSel.reps.has(i));_sumEl.textContent=!sel.length?'Tidak ada dipilih':sel.length==roster.length?'Semua Nama':sel.length==1?ACHD.reps[sel[0]]:sel.length+' '+repLabel()+' dipilih';_sumEl.title=_sumEl.textContent;return}const n=achSel[key].size,total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;_sumEl.textContent=n==0?'Tidak ada dipilih':n==total?achLabels[key][0]:n==1?achLabels[key][2]([...achSel[key]][0]):n+' '+achLabels[key][1]+' dipilih';_sumEl.title=_sumEl.textContent}
-function toggleAchFilter(key,i,on){on?achSel[key].add(i):achSel[key].delete(i);updateAchSummary(key);if(key=='months')refreshAchRepPanel();renderAch()}
-function setAchFilter(key,all){if(key=='reps'){achSel.reps=new Set(all?achRosterRepIdx():[]);document.querySelectorAll('#panel-reps input').forEach(x=>x.checked=all);updateAchSummary('reps');renderAch();return}const total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;achSel[key]=new Set(all?Array.from({length:total},(_,i)=>i):[]);document.querySelectorAll('#panel-'+key+' input').forEach(x=>x.checked=all);updateAchSummary(key);if(key=='months')refreshAchRepPanel();renderAch()}
+function updateAchSummary(key){const _sumEl=document.getElementById('sum-'+key);if(key=='reps'){const roster=achRosterRepIdx(),sel=roster.filter(i=>achSel.reps.has(i));_sumEl.textContent=!sel.length?'Tidak ada dipilih':sel.length==roster.length?'Semua Nama':sel.length==1?ACHD.reps[sel[0]]:sel.length+' '+repLabel()+' dipilih';_sumEl.title=_sumEl.textContent;return}const n=achSel[key].size,total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:achAllowedStoreIdx().length;_sumEl.textContent=n==0?'Tidak ada dipilih':n==total?achLabels[key][0]:n==1?achLabels[key][2]([...achSel[key]][0]):n+' '+achLabels[key][1]+' dipilih';_sumEl.title=_sumEl.textContent}
+function toggleAchFilter(key,i,on){on?achSel[key].add(i):achSel[key].delete(i);updateAchSummary(key);if(key=='months')refreshAchRepPanel();else if(key=='reps')refreshAchStorePanel();renderAch()}
+function setAchFilter(key,all){if(key=='reps'){achSel.reps=new Set(all?achRosterRepIdx():[]);document.querySelectorAll('#panel-reps input').forEach(x=>x.checked=all);updateAchSummary('reps');refreshAchStorePanel();renderAch();return}if(key=='stores'){achSel.stores=new Set(all?achAllowedStoreIdx():[]);document.querySelectorAll('#panel-stores input').forEach(x=>x.checked=all);updateAchSummary('stores');renderAch();return}const total=key=='months'?ACHD.months.length:ACHD.groups.length;achSel[key]=new Set(all?Array.from({length:total},(_,i)=>i):[]);document.querySelectorAll('#panel-'+key+' input').forEach(x=>x.checked=all);updateAchSummary(key);if(key=='months')refreshAchRepPanel();renderAch()}
 function clearAchFilters(){
  /* Default awal halaman: semua bulan/nama/produk/toko terpilih + Periode Semua Tanggal.
     Direset sekaligus lalu satu render, supaya tidak ada tampilan antara
@@ -1008,7 +1034,8 @@ function clearAchFilters(){
  document.getElementById('achWeek').value='';
  Object.keys(achSel).forEach(key=>{
   if(key=='reps'){achSel.reps=new Set(achRosterRepIdx());prevAchRoster=achRosterRepIdx();document.getElementById('panel-reps').innerHTML=achRepPanelHtml(prevAchRoster);updateAchSummary('reps');return}
-  const total=key=='months'?ACHD.months.length:key=='groups'?ACHD.groups.length:ACHD.stores.length;
+  if(key=='stores'){achSel.stores=new Set(achAllowedStoreIdx());refreshAchStorePanel();return}
+  const total=key=='months'?ACHD.months.length:ACHD.groups.length;
   achSel[key]=new Set(Array.from({length:total},(_,i)=>i));
   document.querySelectorAll('#panel-'+key+' input').forEach(x=>x.checked=true);
   updateAchSummary(key);
@@ -1124,7 +1151,7 @@ function renderAch(){
  function kpiProg(p,use){if(!use)return '';return '<div class="kpi-prog"><i class="'+(p<80?'low':'')+'" style="width:'+Math.min(100,Math.max(0,p))+'%"></i></div><div class="kpi-prog-label"><span>0%</span><span>Target 100%</span></div>'}
  const _selM=[...achSel.months].sort((a,b)=>a-b);
   const _monthScope=!_selM.length?'tidak ada bulan dipilih':_selM.length==1?achMonthName(ACHD.months[_selM[0]]):(_selM[_selM.length-1]-_selM[0]==_selM.length-1?achMonthShort(ACHD.months[_selM[0]])+'–'+achMonthShort(ACHD.months[_selM[_selM.length-1]])+' '+ACHD.months[_selM[_selM.length-1]].slice(0,4):_selM.map(mi=>achMonthShort(ACHD.months[mi])).join(', ')+' '+ACHD.months[_selM[_selM.length-1]].slice(0,4));
-  const achScope=selRepCount+' Representative dipilih • '+_monthScope+(achSel.stores.size<ACHD.stores.length?' • '+achSel.stores.size+' toko dipilih':' • Semua toko')+(weekVal?' • Minggu '+weekVal:'')+(belumNote?' • '+belumNote:'')+(partialNote?' • data s.d. '+partialNote.replace(/^.*?data s\.d\. /,'').replace(/ \(belum sebulan penuh\)$/,''):'');
+  const achScope=selRepCount+' Representative dipilih • '+_monthScope+(achSel.stores.size<achAllowedStoreIdx().length?' • '+achSel.stores.size+' toko dipilih':' • Semua toko')+(weekVal?' • Minggu '+weekVal:'')+(belumNote?' • '+belumNote:'')+(partialNote?' • data s.d. '+partialNote.replace(/^.*?data s\.d\. /,'').replace(/ \(belum sebulan penuh\)$/,''):'');
  const kpis=[
   ['Total '+repLabelHtml()+' ',selRepCount,'pada filter aktif','','',false,'spg','',null],
   ['Store Coverage',stores.size,'store pada filter aktif','','',false,'store','',null],

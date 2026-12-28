@@ -1,6 +1,6 @@
 /* Service worker Report Rizki: jaringan jelek halaman tampil dari
    cache, jaringan bagus network-first supaya versi baru masuk. */
-var CACHE='rr-shell-v20-20261228-sellout-120pcs';
+var CACHE='rr-shell-v21-20261228-filter-store-coveran-admin';
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){
     return Promise.all(['./','./index.html'].map(function(u){
