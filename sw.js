@@ -1,6 +1,6 @@
 /* Service worker Report Rizki: jaringan jelek halaman tampil dari
    cache, jaringan bagus network-first supaya versi baru masuk. */
-var CACHE='rr-shell-v18-20261228-risa-pjp-28-pagi';
+var CACHE='rr-shell-v19-20261228-sellout-26-27-des';
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){
     return Promise.all(['./','./index.html'].map(function(u){
